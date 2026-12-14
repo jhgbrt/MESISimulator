@@ -1,0 +1,62 @@
+@page "/learn/states"
+
+<div class="prose">
+    <ChapterHeader Slug="states" />
+
+    <p class="lead">Each cache keeps two bits per line. They say how much the cache knows about the other copies.</p>
+
+    <table class="data">
+        <tr>
+            <th class="center">State</th><th>Meaning</th><th>Memory up to date?</th><th>Other caches may have it?</th><th>May write without the bus?</th>
+        </tr>
+        <tr>
+            <td class="center"><StateBadge State="MesiState.Modified" /></td>
+            <td><b>Modified.</b> The only copy, and it has been written.</td>
+            <td>No: memory is stale.</td><td>No</td><td>Yes</td>
+        </tr>
+        <tr>
+            <td class="center"><StateBadge State="MesiState.Exclusive" /></td>
+            <td><b>Exclusive.</b> The only copy, unchanged.</td>
+            <td>Yes</td><td>No</td><td>Yes, and the line becomes Modified.</td>
+        </tr>
+        <tr>
+            <td class="center"><StateBadge State="MesiState.Shared" /></td>
+            <td><b>Shared.</b> A clean copy; other caches may hold one too.</td>
+            <td>Yes</td><td>Yes</td><td>No: the others must be invalidated first.</td>
+        </tr>
+        <tr>
+            <td class="center"><StateBadge State="MesiState.Invalid" /></td>
+            <td><b>Invalid.</b> No usable data.</td>
+            <td>–</td><td>Yes</td><td>No: the line must be fetched first.</td>
+        </tr>
+    </table>
+
+    <h2>The rule that makes it work</h2>
+    <div class="note">If a line is <StateBadge State="MesiState.Modified" /> or <StateBadge State="MesiState.Exclusive" /> in one cache, it is <StateBadge State="MesiState.Invalid" /> in every other cache.</div>
+    <p>
+        A cache that holds a line in M or E therefore owns it: it can read and write it without asking anyone.
+        Shared lines can be read freely, but writing one means first telling everybody else to drop their copy.
+        The simulator checks this rule after every step, together with a second one: a clean copy (E or S)
+        always equals memory.
+    </p>
+    <p>
+        Some other combinations are worth noticing. Several caches can hold the same line in S. An Invalid line says
+        nothing about anyone else. And memory can be stale, but only while exactly one cache holds the line in M.
+    </p>
+
+    <h2>The whole protocol on one page</h2>
+    <p>
+        The diagram shows how one cache's copy of one line moves between the states. Solid arrows are caused by the
+        cache's own CPU; dashed arrows by another CPU's request, seen on the bus. A label like
+        <code>PrWr / BusRdX</code> reads "on a processor write, put a BusRdX on the bus". The next chapter goes
+        through every arrow.
+    </p>
+    <StateDiagram />
+
+    <ScenarioDemo Id="first-read">
+        Step once: CPU 0 is alone, so its read leaves the line <StateBadge State="MesiState.Exclusive" />.
+        Step again: CPU 1's read is seen by CPU 0, both copies become <StateBadge State="MesiState.Shared" />.
+    </ScenarioDemo>
+
+    <ChapterNav Slug="states" />
+</div>

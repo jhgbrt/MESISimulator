@@ -1,0 +1,41 @@
+@page "/learn/exclusive"
+
+<div class="prose">
+    <ChapterHeader Slug="exclusive" />
+
+    <p class="lead">MESI grew out of a simpler protocol with three states: MSI. The fourth state, Exclusive, pays for itself in the most common case.</p>
+
+    <p>
+        Without E, a cache that reads a line can only say "Shared": it does not know whether anyone else has a copy.
+        When it later writes the line, it must put a BusUpgr on the bus to invalidate copies that, very often,
+        do not exist.
+    </p>
+    <p>
+        That pattern, read a value then write it back, is everywhere: incrementing a counter, updating a field of a
+        private object, any loop over data that no other core touches. With E, the read learns from the shared signal
+        that nobody else has the line, and the write is silent.
+    </p>
+
+    <ScenarioDemo Id="rmw-msi">
+        Run it to the end: <b>2</b> bus transactions.
+    </ScenarioDemo>
+
+    <ScenarioDemo Id="rmw-mesi">
+        The same program under MESI: <b>1</b> bus transaction.
+    </ScenarioDemo>
+
+    <h2>What E costs</h2>
+    <ul>
+        <li>Nothing in storage: three states already need two bits, and two bits hold four.</li>
+        <li>A way for caches to report that they hold a line during a BusRd, the shared signal from chapter 3.</li>
+        <li>A slightly larger state machine in every cache.</li>
+    </ul>
+    <p>
+        The saving is a whole bus transaction for every private read-then-write. The later protocols in chapter 8,
+        MOESI and MESIF, keep the Exclusive state.
+    </p>
+
+    <div class="note">In the <a href="simulator">simulator</a> you can switch any scenario between MESI and MSI and compare the bus traffic.</div>
+
+    <ChapterNav Slug="exclusive" />
+</div>

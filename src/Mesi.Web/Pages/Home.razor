@@ -1,0 +1,50 @@
+@page "/"
+
+<PageTitle>MESI, step by step</PageTitle>
+
+<div class="prose">
+    <h1>MESI, step by step</h1>
+    <p class="lead">
+        Every core in a multicore processor has its own cache, yet all of them must agree on what memory contains.
+        MESI is the classic protocol that keeps those caches in agreement. This site explains it one rule at a time,
+        and lets you run every rule in a simulator.
+    </p>
+    <p>
+        <a class="btn primary" href="learn/coherence">Start the tutorial →</a>
+        <a class="btn" href="playground">Jump into the playground</a>
+    </p>
+
+    <h2>The tutorial</h2>
+    <div class="cards">
+        @foreach (var (chapter, index) in Chapters.All.Select((c, i) => (c, i)))
+        {
+            <a class="card" href="@chapter.Href">
+                <span class="num">Chapter @(index + 1)</span>
+                <h3>@chapter.Title</h3>
+                <p>@chapter.Blurb</p>
+            </a>
+        }
+    </div>
+
+    <h2>The tools</h2>
+    <div class="cards">
+        <a class="card" href="simulator">
+            <h3>Simulator</h3>
+            <p>Write a small program for each CPU, choose the hardware options, and step through every bus transaction.</p>
+        </a>
+        <a class="card" href="playground">
+            <h3>Playground</h3>
+            <p>Click "read" and "write" on three CPUs and watch the MESI states change.</p>
+        </a>
+    </div>
+
+    <h2>About the simulator</h2>
+    <p>
+        The simulated machine has up to four CPUs, each with a small direct-mapped write-back cache, connected by a
+        snooping bus to main memory. The bus carries one transaction at a time, and every step is deterministic,
+        so you can step back and try another order. The simulator checks the MESI rules after every step, and its
+        behaviour is covered by more than six hundred tests, including every cell of the transition tables and the
+        worked example from the Wikipedia article.
+    </p>
+    <p class="small muted">Source code: <a href="https://github.com/jhgbrt/MESISimulator">github.com/jhgbrt/MESISimulator</a>.</p>
+</div>

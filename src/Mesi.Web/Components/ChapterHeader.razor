@@ -1,0 +1,11 @@
+@{
+    var index = Chapters.IndexOf(Slug);
+    var chapter = Chapters.All[index];
+}
+<PageTitle>@chapter.Title · MESI, step by step</PageTitle>
+<div class="muted small">Chapter @(index + 1) of @Chapters.All.Count</div>
+<h1>@chapter.Title</h1>
+
+@code {
+    [Parameter, EditorRequired] public string Slug { get; set; } = "";
+}

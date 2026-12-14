@@ -1,0 +1,65 @@
+@page "/learn/coherence"
+
+<div class="prose">
+    <ChapterHeader Slug="coherence" />
+
+    <p class="lead">A cache is fast because it keeps a private copy. With several caches, the copies can disagree.</p>
+
+    <h2>Caches hold copies</h2>
+    <p>
+        Main memory is slow compared to a CPU core, so each core has a small, fast cache. The cache does not hold
+        single bytes; it holds <em>lines</em>, aligned blocks of memory. Real processors mostly use 64-byte lines;
+        the simulator on this site uses 16-byte lines so that a whole line fits on screen.
+    </p>
+    <p>
+        Most caches are <em>write-back</em>: a write changes only the cached copy, and memory is updated later,
+        when the line leaves the cache. That saves a lot of memory traffic. It also means that for a while,
+        the newest value of an address exists in exactly one place: one core's cache.
+    </p>
+
+    <h2>The problem</h2>
+    <p>Two cores, each with its own write-back cache, and no rules:</p>
+    <table class="data">
+        <tr><th>Step</th><th>What happens</th><th>CPU 0's copy of x</th><th>CPU 1's copy of x</th><th>Memory</th></tr>
+        <tr><td>1</td><td>CPU 0 reads x</td><td>0</td><td>–</td><td>0</td></tr>
+        <tr><td>2</td><td>CPU 1 reads x</td><td>0</td><td>0</td><td>0</td></tr>
+        <tr><td>3</td><td>CPU 0 writes x = 1</td><td>1</td><td>0</td><td>0</td></tr>
+        <tr><td>4</td><td>CPU 1 reads x again</td><td>1</td><td><b>0 (stale)</b></td><td>0</td></tr>
+    </table>
+    <p>
+        CPU 1 keeps reading 0 from its own cache, however long it waits. A program that hands data from one thread
+        to another cannot work on such a machine.
+    </p>
+
+    <h2>What coherence promises</h2>
+    <p>A cache-coherence protocol makes the caches behave, for each single address, as if there were no caches at all:</p>
+    <ul>
+        <li><b>Write propagation.</b> A write eventually becomes visible to every other core.</li>
+        <li><b>Write serialization.</b> All cores see the writes to one address in the same order.</li>
+    </ul>
+    <p>
+        Note "for each single address". How writes to <em>different</em> addresses are ordered is a separate
+        question, the memory consistency model. Chapter 7 shows where the two meet.
+    </p>
+
+    <h2>Snooping and invalidation</h2>
+    <p>
+        In the design used here, all caches are connected to one shared bus, and every cache watches (<em>snoops</em>)
+        every request on it. Larger machines use a <em>directory</em> instead: a table that records which caches hold
+        each line, so requests go only where they are needed. Chapter 8 comes back to that.
+    </p>
+    <p>
+        MESI is an <em>invalidation</em> protocol: before a core writes a line, it makes sure that no other cache still
+        holds a copy. The stale copy in step 4 above cannot exist, because CPU 0's write in step 3 first removes it.
+        (The alternative, <em>update</em> protocols, sends the new value to every copy instead.)
+    </p>
+
+    <ScenarioDemo Id="write-invalidates">
+        Press <b>Step</b> twice. The first step is CPU 1's write: watch the <b>BusUpgr</b> turn CPU 0's copy Invalid.
+        The second is CPU 0's read, which now misses and gets the new value.
+    </ScenarioDemo>
+
+    <p>The next chapter explains the four states, M, E, S and I, that each cache keeps for each line.</p>
+
+    <ChapterNav Slug="coherence" />
+</div>

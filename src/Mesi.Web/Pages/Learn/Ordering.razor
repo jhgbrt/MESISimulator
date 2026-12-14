@@ -1,0 +1,81 @@
+@page "/learn/ordering"
+
+<div class="prose">
+    <ChapterHeader Slug="ordering" />
+
+    <p class="lead">
+        Real cores do not wait for every bus transaction. They put buffers next to the cache, and those buffers can make
+        memory operations appear out of order, even though the caches themselves stay perfectly coherent.
+    </p>
+
+    <h2>Store buffers</h2>
+    <p>
+        A write that misses has to wait for a BusRdX, and the core has nothing to do with the result. So the core parks
+        the write in a <em>store buffer</em> and carries on; the buffer writes it into the cache later. The core's own
+        later reads look in the store buffer first, so a core always sees its own writes. Other cores do not see the
+        write until it leaves the buffer.
+    </p>
+    <p>
+        In the simulator, a store buffer is a separate actor: it drains when the scheduler gives it a turn. The buttons
+        under the toolbar let you choose who goes next, so you can delay a drain on purpose.
+    </p>
+
+    <h3>Store buffering: both CPUs read 0</h3>
+    <p>
+        Each CPU writes its own variable, then reads the other's. In any interleaving of the four operations, at least
+        one read comes after the other CPU's write, so at least one CPU should read 1.
+    </p>
+    <ScenarioDemo Id="sb-fifo" ShowActorButtons="true">
+        Step four times. Both writes sit in the store buffers while both reads go to the caches.
+    </ScenarioDemo>
+    <p>
+        This happens on real x86 processors, whose store buffers drain in order. A <b>fence</b> (on x86, the
+        <code>mfence</code> instruction or a locked instruction) makes the core wait until its store buffer is empty:
+    </p>
+    <ScenarioDemo Id="sb-fenced" />
+
+    <h3>Message passing</h3>
+    <p>
+        CPU 0 writes <code>data</code>, then sets <code>flag</code>. CPU 1 waits for <code>flag</code> and then reads
+        <code>data</code>. If writes become visible in program order, this always works, and with an in-order (FIFO)
+        store buffer it does:
+    </p>
+    <ScenarioDemo Id="mp-fifo" />
+    <p>
+        Some processors let a later write overtake an earlier one. In the simulator's "unordered" store buffer, a write to
+        a line the cache already owns goes straight into the cache, while a write that misses waits in the buffer:
+    </p>
+    <ScenarioDemo Id="mp-store-buffer" ShowActorButtons="true">
+        The write to <code>data</code> misses and waits; the write to <code>flag</code> hits an owned line and is visible at once.
+    </ScenarioDemo>
+    <p>A store fence between the two writes forces the buffer to drain first:</p>
+    <ScenarioDemo Id="mp-store-fence" />
+
+    <h2>Invalidate queues</h2>
+    <p>
+        A cache that receives an invalidation must acknowledge it before the writer may continue. Applying it can take a
+        while if the cache is busy, so some designs acknowledge at once and put the invalidation in an
+        <em>invalidate queue</em>. Until the queue is processed, the cache still has the old copy and may read it.
+    </p>
+    <ScenarioDemo Id="mp-invalidate-queue" ShowActorButtons="true">
+        The store fence does its job on CPU 0's side, but CPU 1's queued invalidation leaves it reading a stale
+        <code>data</code>. A striped badge marks a line whose invalidation is queued.
+    </ScenarioDemo>
+    <p>A load fence on the reading side processes the queue before the next read:</p>
+    <ScenarioDemo Id="mp-both-fences" />
+
+    <h2>What this means for programs</h2>
+    <p>
+        MESI keeps each cache line coherent; the buffers around the caches decide in which order a core's operations become
+        visible. Each architecture documents what reorderings it allows (its <em>memory model</em>) and which fences
+        prevent them. Programs rarely use fences directly: language-level atomics and locks (C++
+        <code>std::atomic</code>, Java <code>volatile</code>, C# <code>Volatile</code> and <code>Interlocked</code>)
+        insert the fences the target processor needs.
+    </p>
+    <p class="small muted">
+        Background: Wikipedia, <a href="https://en.wikipedia.org/wiki/MESI_protocol#Memory_Barriers" target="_blank" rel="noopener">MESI protocol, "Memory Barriers"</a>,
+        with the sections on store buffers and invalidate queues.
+    </p>
+
+    <ChapterNav Slug="ordering" />
+</div>

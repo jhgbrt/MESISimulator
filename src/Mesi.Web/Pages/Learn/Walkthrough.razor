@@ -1,0 +1,70 @@
+@page "/learn/walkthrough"
+
+<div class="prose">
+    <ChapterHeader Slug="walkthrough" />
+
+    <p class="lead">
+        The <a href="https://en.wikipedia.org/wiki/MESI_protocol#Operation" target="_blank" rel="noopener">Wikipedia article on MESI</a>
+        illustrates the protocol with seven requests from three processors to one memory location. Here it is, step by step.
+    </p>
+
+    <p>
+        The request <b>R1</b> means "processor 1 reads", <b>W3</b> "processor 3 writes". All caches start empty.
+        Wikipedia counts processors from 1, the simulator from 0, so P1, P2, P3 are CPU 0, 1, 2 below.
+    </p>
+
+    <table class="data">
+        <tr><th>Step</th><th>Request</th><th class="center">CPU 0</th><th class="center">CPU 1</th><th class="center">CPU 2</th><th>Bus</th><th>Data from</th><th>Why</th></tr>
+        @foreach (var row in Rows)
+        {
+            <tr>
+                <td>@row.Step</td>
+                <td><b>@row.Request</b></td>
+                @foreach (var letter in row.States)
+                {
+                    <td class="center">@if (letter == '-') { <span class="muted">–</span> } else { <StateBadge State="Parse(letter)" /> }</td>
+                }
+                <td>@row.Bus</td>
+                <td>@row.Supplier</td>
+                <td class="small">@row.Why</td>
+            </tr>
+        }
+    </table>
+
+    <ScenarioDemo Id="wikipedia">
+        Press <b>Step</b> seven times and compare each step with its row in the table. The programs carry the
+        request names as comments. The schedule is fixed to follow the article's order.
+    </ScenarioDemo>
+
+    <h2>What to notice</h2>
+    <ul>
+        <li>Step 2 is the reason the Exclusive state exists: the write needs no bus transaction. Chapter 5 compares this with a protocol without E.</li>
+        <li>Steps 3 and 5 move a Modified line to another cache. Memory is updated at the same time, which costs a memory write on every hand-over. MOESI (chapter 8) avoids that.</li>
+        <li>In step 7, two caches could supply the data. Wikipedia says whichever wins the bus does; in the simulator the lowest-numbered cache wins.</li>
+    </ul>
+
+    <ChapterNav Slug="walkthrough" />
+</div>
+
+@code {
+    private sealed record Row(int Step, string Request, string States, string Bus, string Supplier, string Why);
+
+    private static readonly Row[] Rows =
+    [
+        new(1, "R1", "E--", "BusRd", "memory", "Miss; no other cache has the line, so it is Exclusive."),
+        new(2, "W1", "M--", "–", "–", "Write hit on Exclusive: silently becomes Modified."),
+        new(3, "R3", "S-S", "BusRd", "CPU 0's cache", "CPU 0 holds it Modified: it supplies the data, memory is updated, both are Shared."),
+        new(4, "W3", "I-M", "BusUpgr", "–", "Write hit on Shared: invalidate CPU 0's copy, then Modified."),
+        new(5, "R1", "S-S", "BusRd", "CPU 2's cache", "CPU 0 misses; CPU 2 supplies its Modified copy, memory is updated."),
+        new(6, "R3", "S-S", "–", "–", "Read hit on Shared."),
+        new(7, "R2", "SSS", "BusRd", "CPU 0 or 2's cache", "Both sharers could answer; one of them does."),
+    ];
+
+    private static MesiState Parse(char letter) => letter switch
+    {
+        'M' => MesiState.Modified,
+        'E' => MesiState.Exclusive,
+        'S' => MesiState.Shared,
+        _ => MesiState.Invalid,
+    };
+}

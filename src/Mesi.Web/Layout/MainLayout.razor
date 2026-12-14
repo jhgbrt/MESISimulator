@@ -1,0 +1,55 @@
+﻿@inherits LayoutComponentBase
+
+<div class="shell">
+    <header class="topbar">
+        <a class="brand" href="">
+            <span class="brand-mark" aria-hidden="true">
+                <span class="state state-M">M</span><span class="state state-E">E</span><span class="state state-S">S</span><span class="state state-I">I</span>
+            </span>
+            <span>MESI, step by step</span>
+        </a>
+        <nav class="topnav" aria-label="Main">
+            <NavLink href="learn/coherence" Match="NavLinkMatch.Prefix">Learn</NavLink>
+            <NavLink href="simulator">Simulator</NavLink>
+            <NavLink href="playground">Playground</NavLink>
+            <a href="https://github.com/jhgbrt/MESISimulator" target="_blank" rel="noopener">GitHub</a>
+        </nav>
+    </header>
+
+    <div class="body">
+        <aside class="sidebar" aria-label="Chapters">
+            <div class="sidebar-title">Tutorial</div>
+            <ol class="chapter-list">
+                @foreach (var chapter in Chapters.All)
+                {
+                    <li><NavLink href="@chapter.Href">@chapter.Title</NavLink></li>
+                }
+            </ol>
+            <div class="sidebar-title">Tools</div>
+            <ul class="chapter-list tools">
+                <li><NavLink href="simulator">Simulator</NavLink></li>
+                <li><NavLink href="playground">Playground</NavLink></li>
+            </ul>
+        </aside>
+
+        <main class="content">
+            <ErrorBoundary @ref="_boundary">
+                <ChildContent>@Body</ChildContent>
+                <ErrorContent Context="e">
+                    <div class="error-box">
+                        <strong>Something went wrong.</strong> @e.Message
+                        <button class="btn" @onclick="Recover">Try again</button>
+                    </div>
+                </ErrorContent>
+            </ErrorBoundary>
+        </main>
+    </div>
+</div>
+
+@code {
+    private ErrorBoundary? _boundary;
+
+    protected override void OnParametersSet() => _boundary?.Recover();
+
+    private void Recover() => _boundary?.Recover();
+}

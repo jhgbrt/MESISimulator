@@ -1,0 +1,63 @@
+@switch (Event)
+{
+    case BusTransaction t:
+        <div class="ev bus">
+            🚌 CPU @t.Initiator puts <span class="op">@t.Operation</span> @Line(t.Line) on the bus
+            @if (t.Operation == BusOperation.BusRd)
+            {
+                <span class="muted">· @(t.Shared ? "another cache has it (shared)" : "no other cache has it")</span>
+            }
+            @if (t.SuppliedByCache is { } c)
+            {
+                <span class="muted">· data from cache @c</span>
+            }
+            else if (t.SuppliedByMemory)
+            {
+                <span class="muted">· data from memory</span>
+            }
+            @if (t.MemoryUpdated)
+            {
+                <span class="muted">· memory updated</span>
+            }
+        </div>
+        break;
+    case LineStateChanged s:
+        <div class="ev">cache @s.Cpu: @Line(s.Line) <StateBadge State="s.From" /> → <StateBadge State="s.To" /></div>
+        break;
+    case Loaded l:
+        <div class="ev">CPU @l.Cpu reads @Address(l.Address) → @Reg(l.Register) = @l.Value</div>
+        break;
+    case Stored st:
+        <div class="ev">CPU @st.Cpu writes @(st.Register is { } r ? $"{Reg(r)} = {st.Value}" : st.Value.ToString()) to @Address(st.Address)</div>
+        break;
+    case StoreBuffered b:
+        <div class="ev">⏳ CPU @b.Cpu parks the write to @Address(b.Entry.Address) in its store buffer</div>
+        break;
+    case StoreDrained d:
+        <div class="ev">CPU @d.Cpu's store buffer writes @Address(d.Entry.Address) into the cache</div>
+        break;
+    case InvalidationQueued q:
+        <div class="ev">⏳ cache @q.Cpu acknowledges the invalidation of @Line(q.Line) but queues it</div>
+        break;
+    case InvalidationApplied a:
+        <div class="ev">cache @a.Cpu applies the queued invalidation of @Line(a.Line)</div>
+        break;
+    case FenceExecuted f:
+        <div class="ev">🚧 CPU @f.Cpu executes a @f.Kind.ToString().ToLowerInvariant() fence</div>
+        break;
+    default:
+        <div class="ev">@Event</div>
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired] public TraceEvent Event { get; set; } = null!;
+
+    [Parameter, EditorRequired] public ScenarioSession Session { get; set; } = null!;
+
+    private string Line(AlignedAddress line) => Display.Line(Session.Scenario, Session.Simulator.Geometry, line);
+
+    private string Address(MemoryAddress address) => Display.Address(Session.Scenario, address);
+
+    private static string Reg(Register r) => r.ToString().ToLowerInvariant();
+}

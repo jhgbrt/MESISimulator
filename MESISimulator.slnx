@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mesi.Console/Mesi.Console.csproj" />
+    <Project Path="src/Mesi.Core/Mesi.Core.csproj" />
+    <Project Path="src/Mesi.Web/Mesi.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mesi.Core.Tests/Mesi.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="CLAUDE.md" />
+    <File Path="README.md" />
+    <File Path=".github/workflows/pages.yml" />
+    <File Path="global.json" />
+  </Folder>
+</Solution>

@@ -1,0 +1,68 @@
+@page "/learn/beyond"
+
+<div class="prose">
+    <ChapterHeader Slug="beyond" />
+
+    <p class="lead">MESI is the starting point. Later protocols add a state to fix one of its weaknesses, and large machines replace the bus.</p>
+
+    <h2>MOESI: sharing dirty data</h2>
+    <p>
+        In MESI, when another cache reads a Modified line, the line is written back to memory (chapter 4, steps 3 and 5).
+        If two cores keep handing a line back and forth, every hand-over costs a memory write. MOESI adds an
+        <b>Owned</b> state: a dirty line that other caches may also hold in Shared. The owner supplies the data and
+        remains responsible for writing it back eventually; memory is not updated on every hand-over.
+    </p>
+
+    <h2>MESIF: one answer instead of many</h2>
+    <p>
+        When several caches hold a line in Shared, all of them could answer a BusRd (chapter 4, step 7). MESIF adds a
+        <b>Forward</b> state: exactly one of the sharers is designated to answer, so requests get one reply.
+    </p>
+
+    <h2>Directories</h2>
+    <p>
+        A snooping bus sends every request to every cache. That stops scaling once there are many cores. Directory
+        protocols keep, per line, a record of which caches hold it, and send requests only to those caches. The states
+        stay much the same; the way the messages travel changes.
+    </p>
+
+    <h2>Coherence is not atomicity</h2>
+    <p>
+        Coherence guarantees that every single load and store sees a consistent picture. It does not make a sequence of
+        them indivisible. Incrementing a shared counter is a load, an add and a store; two cores can both load the old
+        value before either stores the new one.
+    </p>
+    <ScenarioDemo Id="lost-update">
+        Run it to the end: both CPUs finish with <code>a = 3</code>. Three of the six increments were lost.
+    </ScenarioDemo>
+    <p>
+        Real processors solve this with atomic instructions (an atomic add, compare-and-swap, or load-linked/store-conditional).
+        They build on the coherence protocol: an atomic add or compare-and-swap typically holds the line in Modified
+        state until the whole read-modify-write is done, while load-linked/store-conditional detects whether the line was
+        taken away in between and lets the program retry.
+    </p>
+
+    <h2>What this simulator leaves out</h2>
+    <ul>
+        <li>Associativity: real caches are set-associative, not direct-mapped, so conflicts are rarer.</li>
+        <li>Timing: every bus transaction here is atomic and instant; real transactions overlap and can race.</li>
+        <li>Atomic read-modify-write instructions (compare-and-swap, load-linked/store-conditional), which locks are built from.</li>
+        <li>Multi-level caches and inclusion.</li>
+    </ul>
+
+    <h2>Further reading</h2>
+    <ul>
+        <li>Wikipedia: <a href="https://en.wikipedia.org/wiki/MESI_protocol" target="_blank" rel="noopener">MESI protocol</a>,
+            <a href="https://en.wikipedia.org/wiki/MSI_protocol" target="_blank" rel="noopener">MSI protocol</a>,
+            <a href="https://en.wikipedia.org/wiki/MOESI_protocol" target="_blank" rel="noopener">MOESI protocol</a>,
+            <a href="https://en.wikipedia.org/wiki/MESIF_protocol" target="_blank" rel="noopener">MESIF protocol</a>,
+            <a href="https://en.wikipedia.org/wiki/Cache_coherence" target="_blank" rel="noopener">Cache coherence</a>,
+            <a href="https://en.wikipedia.org/wiki/Memory_barrier" target="_blank" rel="noopener">Memory barrier</a>.</li>
+        <li><a href="https://casrai.org/guides/cache-coherence" target="_blank" rel="noopener">CASRAI: Cache coherence</a>, a general introduction with a worked two-core example.</li>
+        <li>Mark S. Papamarcos and Janak H. Patel, "A low-overhead coherence solution for multiprocessors with private cache memories", ISCA 1984: the paper that introduced the protocol (also called the Illinois protocol).</li>
+        <li>Daniel J. Sorin, Mark D. Hill and David A. Wood, <i>A Primer on Memory Consistency and Cache Coherence</i>: a textbook-length treatment of both topics.</li>
+        <li>Paul E. McKenney, "Memory Barriers: a Hardware View for Software Hackers": store buffers, invalidate queues and fences explained from the hardware up.</li>
+    </ul>
+
+    <ChapterNav Slug="beyond" />
+</div>

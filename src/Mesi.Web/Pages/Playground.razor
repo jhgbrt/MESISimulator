@@ -1,0 +1,68 @@
+@page "/playground"
+
+<PageTitle>Playground · MESI, step by step</PageTitle>
+
+<div class="wide">
+    <h1>Playground</h1>
+    <p class="lead">Make any CPU read or write x, y or z, and watch what the caches do. Every write stores a new number, so you can follow the values too.</p>
+    <p class="small muted">x and z map to the same cache slot, so touching one evicts the other. Use <b>Back</b> to undo.</p>
+
+    <div class="form-row">
+        <label>Protocol
+            <select value="@_protocol" @onchange="ChangeProtocol">
+                <option value="@Protocol.Mesi">MESI</option>
+                <option value="@Protocol.Msi">MSI</option>
+            </select>
+        </label>
+    </div>
+
+    <table class="play-grid">
+        <tr>
+            <th></th>
+            @foreach (var name in Names)
+            {
+                <th><code>@name</code></th>
+            }
+        </tr>
+        @for (var cpu = 0; cpu < _session.Simulator.Processors.Count; cpu++)
+        {
+            var c = cpu;
+            <tr>
+                <th>CPU @c</th>
+                @foreach (var name in Names)
+                {
+                    var n = name;
+                    var state = _session.Simulator.Processors[c].Cache.StateOf(_session.Scenario.Resolve(n));
+                    <td>
+                        <StateBadge State="state" />
+                        <button class="btn small" @onclick="() => Read(c, n)" disabled="@(_session.Error is not null)">read</button>
+                        <button class="btn small" @onclick="() => Write(c, n)" disabled="@(_session.Error is not null)">write</button>
+                    </td>
+                }
+            </tr>
+        }
+    </table>
+
+    <section class="sim">
+        <SimulatorView Session="_session" OnChanged="StateHasChanged" />
+    </section>
+</div>
+
+@code {
+    private static readonly string[] Names = ["x", "y", "z"];
+
+    private Protocol _protocol = Protocol.Mesi;
+    private ScenarioSession _session = new(Catalog.Playground);
+
+    private int NextValue => _session.History.OfType<AdHocAction>().Count(a => a.Source.StartsWith("st")) + 1;
+
+    private void Read(int cpu, string name) => _session.Do(cpu, $"ld a, [{name}]");
+
+    private void Write(int cpu, string name) => _session.Do(cpu, $"st {NextValue}, [{name}]");
+
+    private void ChangeProtocol(ChangeEventArgs e)
+    {
+        _protocol = Enum.Parse<Protocol>(e.Value!.ToString()!);
+        _session = new ScenarioSession(Catalog.Playground with { Options = Catalog.Playground.Options with { Protocol = _protocol } });
+    }
+}

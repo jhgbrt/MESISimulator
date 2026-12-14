@@ -1,0 +1,242 @@
+@page "/simulator"
+@inject NavigationManager Navigation
+
+<PageTitle>Simulator · MESI, step by step</PageTitle>
+
+<div class="wide">
+    <h1>Simulator</h1>
+    <p class="lead">Pick an example or write your own programs, set up the machine, and step through it.</p>
+
+    <div class="form-row">
+        <label>
+            Example
+            <select value="@_selectedId" @onchange="SelectScenario">
+                <option value="">(custom)</option>
+                @foreach (var scenario in Catalog.All)
+                {
+                    <option value="@scenario.Id">@scenario.Title</option>
+                }
+            </select>
+        </label>
+    </div>
+
+    <details class="help" open="@_editorOpen" @ontoggle="ToggleEditor">
+        <summary>Programs and machine options</summary>
+
+        <div class="form-row">
+            <label>CPUs <select @bind="_cpus" @bind:after="ResizePrograms">@for (var i = 1; i <= 4; i++) { <option value="@i">@i</option> }</select></label>
+            <label>Protocol <select @bind="_protocol"><option value="@Protocol.Mesi">MESI</option><option value="@Protocol.Msi">MSI</option></select></label>
+            <label>Store buffer <select @bind="_storeBuffer"><option value="@StoreBufferMode.None">none</option><option value="@StoreBufferMode.Fifo">FIFO (in order)</option><option value="@StoreBufferMode.Unordered">unordered</option></select></label>
+            <label><input type="checkbox" @bind="_invalidateQueues" /> invalidate queues</label>
+        </div>
+        <div class="form-row">
+            <label>Line size <select @bind="_lineSize"><option value="16">16 bytes</option><option value="32">32 bytes</option><option value="64">64 bytes</option></select></label>
+            <label>Lines per cache <select @bind="_lines"><option value="4">4</option><option value="8">8</option><option value="16">16</option></select></label>
+            <label>Scheduler <select @bind="_scheduler"><option value="rr">round robin</option><option value="random">random</option></select></label>
+            @if (_scheduler == "random")
+            {
+                <label>seed <input type="number" style="width:6rem" @bind="_seed" /></label>
+            }
+        </div>
+        <div class="form-row">
+            <label style="flex:1">Names <input type="text" style="flex:1; min-width: 20rem" @bind="_symbols" placeholder="x = 0x40, y = 0x80" /></label>
+        </div>
+
+        <div class="editor-grid">
+            @for (var i = 0; i < _programs.Count; i++)
+            {
+                var cpu = i;
+                <label>
+                    <span class="section-label">CPU @cpu program</span>
+                    <textarea spellcheck="false" @bind="_programs[cpu]" @bind:event="oninput"></textarea>
+                </label>
+            }
+        </div>
+
+        @if (_setup.Count > 0)
+        {
+            <div class="form-row">
+                <label><input type="checkbox" @bind="_runSetup" /> run the example's setup first:</label>
+                <span class="small mono">@string.Join(" · ", _setup.Select(s => $"CPU {s.Cpu}: {s.Source.Replace("\n", "; ")}"))</span>
+            </div>
+        }
+
+        <div class="form-row">
+            <button class="btn primary" @onclick="Load">Load into the simulator</button>
+            @if (_formError is not null)
+            {
+                <span class="error-box" style="margin:0">@_formError</span>
+            }
+        </div>
+
+        <details class="help">
+            <summary>The program language</summary>
+            <p class="small">One instruction per line. Registers are <code>a</code>, <code>b</code>, <code>c</code>, <code>d</code>. Addresses go in brackets: a number (<code>[0x40]</code>) or a name (<code>[x]</code>, <code>[x+4]</code>). Values are 32-bit. <code>;</code> starts a comment; <code>name:</code> is a label.</p>
+            <table class="data small">
+                <tr><th>Instruction</th><th>Meaning</th></tr>
+                <tr><td><code>ld a, [x]</code></td><td>load x into register a</td></tr>
+                <tr><td><code>st a, [x]</code> or <code>st 5, [x]</code></td><td>store register a (or a constant) to x</td></tr>
+                <tr><td><code>mov a, 5</code> / <code>mov a, b</code></td><td>set a register</td></tr>
+                <tr><td><code>add a, b, 1</code></td><td>a = b + 1</td></tr>
+                <tr><td><code>beq a, 0, label</code> / <code>bne a, b, label</code></td><td>branch if equal / not equal</td></tr>
+                <tr><td><code>jmp label</code></td><td>branch always</td></tr>
+                <tr><td><code>fence</code>, <code>fence store</code>, <code>fence load</code></td><td>drain the store buffer, apply queued invalidations, or both</td></tr>
+            </table>
+            <p class="small">Each load, store or fence takes one step; register instructions run in the same step as the memory operation before them.</p>
+        </details>
+    </details>
+
+    @if (_session is not null)
+    {
+        <section class="sim">
+            <div class="sim-header">
+                <h3>@_session.Scenario.Title</h3>
+                <p>@_session.Scenario.Summary</p>
+            </div>
+            <SimulatorView Session="_session" ShowActorButtons="true" />
+        </section>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "scenario")] public string? ScenarioId { get; set; }
+
+    private string _selectedId = "";
+    private bool _editorOpen = true;
+    private int _cpus = 2;
+    private Protocol _protocol = Protocol.Mesi;
+    private StoreBufferMode _storeBuffer = StoreBufferMode.None;
+    private bool _invalidateQueues;
+    private int _lineSize = 16;
+    private int _lines = 16;
+    private string _scheduler = "rr";
+    private int _seed = 1;
+    private string _symbols = "x = 0x40, y = 0x80";
+    private List<string> _programs = ["ld a, [x]\nst 1, [y]", "st 2, [x]\nld b, [y]"];
+    private List<SetupStep> _setup = [];
+    private bool _runSetup = true;
+    private Scenario? _baseline;
+    private string? _formError;
+    private ScenarioSession? _session;
+
+    protected override void OnInitialized()
+    {
+        if (ScenarioId is { } id && Catalog.Find(id) is { } scenario)
+        {
+            Fill(scenario);
+            _editorOpen = false;
+        }
+        Load();
+    }
+
+    private void SelectScenario(ChangeEventArgs e)
+    {
+        _selectedId = e.Value?.ToString() ?? "";
+        if (Catalog.Find(_selectedId) is { } scenario)
+        {
+            Fill(scenario);
+            Load();
+            Navigation.NavigateTo($"simulator?scenario={scenario.Id}", replace: true);
+        }
+    }
+
+    private void Fill(Scenario scenario)
+    {
+        _selectedId = scenario.Id;
+        _baseline = scenario;
+        var o = scenario.Options;
+        _cpus = o.NumberOfProcessors;
+        _protocol = o.Protocol;
+        _storeBuffer = o.StoreBufferMode;
+        _invalidateQueues = o.InvalidateQueues;
+        _lineSize = o.LineSize;
+        _lines = o.NumberOfLines;
+        _symbols = string.Join(", ", scenario.Symbols.OrderBy(s => s.Value).Select(s => $"{s.Key} = 0x{s.Value:x}"));
+        _programs = Enumerable.Range(0, _cpus).Select(i => i < scenario.Programs.Count ? scenario.Programs[i] ?? "" : "").ToList();
+        _setup = scenario.Setup.ToList();
+        _runSetup = true;
+    }
+
+    private void ResizePrograms()
+    {
+        while (_programs.Count < _cpus) _programs.Add("");
+        while (_programs.Count > _cpus) _programs.RemoveAt(_programs.Count - 1);
+    }
+
+    private void ToggleEditor() => _editorOpen = !_editorOpen;
+
+    private void Load()
+    {
+        _formError = null;
+        Dictionary<string, uint> symbols;
+        try
+        {
+            symbols = ParseSymbols(_symbols);
+        }
+        catch (FormatException e)
+        {
+            _formError = e.Message;
+            return;
+        }
+
+        var outside = symbols.FirstOrDefault(s => (ulong)s.Value + 4 > (ulong)new SimulatorOptions().MemorySize);
+        if (outside.Key is not null)
+        {
+            _formError = $"Names: {outside.Key} = 0x{outside.Value:x} is outside memory (0x0 to 0x{new SimulatorOptions().MemorySize - 4:x}).";
+            return;
+        }
+
+        var options = new SimulatorOptions
+        {
+            NumberOfProcessors = _cpus,
+            Protocol = _protocol,
+            StoreBufferMode = _storeBuffer,
+            InvalidateQueues = _invalidateQueues,
+            LineSize = _lineSize,
+            NumberOfLines = _lines,
+        };
+        var setup = _runSetup ? _setup.Where(s => s.Cpu < _cpus).ToList() : [];
+        var programs = _programs.Select(p => string.IsNullOrWhiteSpace(p) ? null : p).ToList();
+
+        var unchanged = _baseline is not null
+            && options == _baseline.Options with { CheckInvariants = options.CheckInvariants }
+            && setup.SequenceEqual(_baseline.Setup)
+            && programs.SequenceEqual(Enumerable.Range(0, _cpus).Select(i => i < _baseline.Programs.Count ? _baseline.Programs[i] : null))
+            && symbols.OrderBy(s => s.Key).SequenceEqual(_baseline.Symbols.OrderBy(s => s.Key));
+
+        var scenario = new Scenario
+        {
+            Id = unchanged ? _baseline!.Id : "custom",
+            Title = unchanged ? _baseline!.Title : "Your programs",
+            Summary = unchanged ? _baseline!.Summary : "Step through your own programs. Use the buttons under the toolbar to decide who goes next.",
+            Options = options,
+            Symbols = symbols,
+            Setup = setup,
+            Programs = programs,
+            Schedule = unchanged ? _baseline!.Schedule : [],
+            Expectations = unchanged ? _baseline!.Expectations : [],
+        };
+        if (!unchanged) _selectedId = "";
+
+        var seed = _seed;
+        _session = new ScenarioSession(scenario, _scheduler == "random" ? () => new RandomScheduler(seed) : null);
+    }
+
+    private static Dictionary<string, uint> ParseSymbols(string text)
+    {
+        var result = new Dictionary<string, uint>();
+        foreach (var part in text.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var pieces = part.Split('=', StringSplitOptions.TrimEntries);
+            if (pieces.Length != 2 || !System.Text.RegularExpressions.Regex.IsMatch(pieces[0], "^[A-Za-z_][A-Za-z0-9_]*$"))
+                throw new FormatException($"Names: write name = address, like x = 0x40 (not '{part}').");
+            if (pieces[0].ToLowerInvariant() is "a" or "b" or "c" or "d")
+                throw new FormatException($"Names: '{pieces[0]}' is a register name.");
+            var value = pieces[1].StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                ? uint.TryParse(pieces[1][2..], System.Globalization.NumberStyles.HexNumber, null, out var hex) ? hex : throw new FormatException($"Names: bad address '{pieces[1]}'.")
+                : uint.TryParse(pieces[1], out var dec) ? dec : throw new FormatException($"Names: bad address '{pieces[1]}'.");
+            result[pieces[0]] = value;
+        }
+        return result;
+    }
+}

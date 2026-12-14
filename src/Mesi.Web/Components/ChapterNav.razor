@@ -1,0 +1,27 @@
+@{
+    var index = Chapters.IndexOf(Slug);
+    var previous = index > 0 ? Chapters.All[index - 1] : null;
+    var next = index >= 0 && index < Chapters.All.Count - 1 ? Chapters.All[index + 1] : null;
+}
+<nav class="chapter-nav" aria-label="Chapter navigation">
+    <div>
+        @if (previous is not null)
+        {
+            <a href="@previous.Href"><span class="label">← Previous</span>@previous.Title</a>
+        }
+    </div>
+    <div style="text-align:right">
+        @if (next is not null)
+        {
+            <a href="@next.Href"><span class="label">Next →</span>@next.Title</a>
+        }
+        else
+        {
+            <a href="simulator"><span class="label">Next →</span>Open the simulator</a>
+        }
+    </div>
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public string Slug { get; set; } = "";
+}

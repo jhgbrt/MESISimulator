@@ -1,0 +1,53 @@
+<h3>When this CPU reads or writes</h3>
+<table class="data">
+    <tr><th class="center">State</th><th>Read (PrRd)</th><th>Write (PrWr)</th></tr>
+    <tr>
+        <td class="center"><StateBadge State="MesiState.Invalid" /></td>
+        <td>Miss. Put <b>BusRd</b> on the bus. If another cache has the line: <StateBadge State="MesiState.Shared" />, otherwise <StateBadge State="MesiState.Exclusive" />.</td>
+        <td>Miss. Put <b>BusRdX</b> on the bus (read, and invalidate every other copy). → <StateBadge State="MesiState.Modified" /></td>
+    </tr>
+    <tr>
+        <td class="center"><StateBadge State="MesiState.Exclusive" /></td>
+        <td>Hit. No bus traffic.</td>
+        <td>Hit. → <StateBadge State="MesiState.Modified" />, <b>no bus traffic</b>: nobody else has a copy.</td>
+    </tr>
+    <tr>
+        <td class="center"><StateBadge State="MesiState.Shared" /></td>
+        <td>Hit. No bus traffic.</td>
+        <td>Put <b>BusUpgr</b> on the bus to invalidate the other copies. → <StateBadge State="MesiState.Modified" /></td>
+    </tr>
+    <tr>
+        <td class="center"><StateBadge State="MesiState.Modified" /></td>
+        <td>Hit. No bus traffic.</td>
+        <td>Hit. No bus traffic.</td>
+    </tr>
+</table>
+
+<h3>When another CPU's request appears on the bus</h3>
+<table class="data">
+    <tr><th class="center">State</th><th>BusRd</th><th>BusRdX</th><th>BusUpgr</th></tr>
+    <tr>
+        <td class="center"><StateBadge State="MesiState.Invalid" /></td>
+        <td>Ignore.</td><td>Ignore.</td><td>Ignore.</td>
+    </tr>
+    <tr>
+        <td class="center"><StateBadge State="MesiState.Exclusive" /></td>
+        <td>Supply the data. → <StateBadge State="MesiState.Shared" /></td>
+        <td>Supply the data. → <StateBadge State="MesiState.Invalid" /></td>
+        <td class="muted">Cannot happen: the requester has no copy to upgrade.</td>
+    </tr>
+    <tr>
+        <td class="center"><StateBadge State="MesiState.Shared" /></td>
+        <td>Stay <StateBadge State="MesiState.Shared" />. May supply the data.</td>
+        <td>→ <StateBadge State="MesiState.Invalid" />. May supply the data.</td>
+        <td>→ <StateBadge State="MesiState.Invalid" /></td>
+    </tr>
+    <tr>
+        <td class="center"><StateBadge State="MesiState.Modified" /></td>
+        <td>Supply the data; memory takes a copy too. → <StateBadge State="MesiState.Shared" /></td>
+        <td>Supply the data; memory takes a copy too. → <StateBadge State="MesiState.Invalid" /></td>
+        <td class="muted">Cannot happen.</td>
+    </tr>
+</table>
+<p class="small muted">After the tables in the Wikipedia article <a href="https://en.wikipedia.org/wiki/MESI_protocol#Operation" target="_blank" rel="noopener">MESI protocol, "Operation"</a>.
+    In this simulator a Shared cache does supply the data, and when several could, the lowest-numbered cache wins.</p>

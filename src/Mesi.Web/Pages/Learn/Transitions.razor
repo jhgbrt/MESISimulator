@@ -1,0 +1,44 @@
+@page "/learn/transitions"
+
+<div class="prose">
+    <ChapterHeader Slug="transitions" />
+
+    <p class="lead">A line changes state for two reasons: its own CPU reads or writes it, or another CPU's request appears on the bus.</p>
+
+    <h2>Requests on the bus</h2>
+    <p>A cache that cannot serve its CPU from its own copy puts one of these requests on the bus:</p>
+    <table class="data">
+        <tr><th>Request</th><th>Sent when</th><th>Effect on the other caches</th></tr>
+        <tr><td><b>BusRd</b></td><td>a read misses</td><td>Each cache that has the line says so, and one of them supplies the data. A Modified or Exclusive copy becomes Shared.</td></tr>
+        <tr><td><b>BusRdX</b></td><td>a write misses ("read for ownership")</td><td>Every other copy is invalidated; a cache that has the line supplies the data.</td></tr>
+        <tr><td><b>BusUpgr</b></td><td>a write hits a Shared line</td><td>Every other copy is invalidated. No data moves: the writer already has it.</td></tr>
+        <tr><td><b>Flush</b></td><td>a Modified line is evicted</td><td>None. The line is written back to memory.</td></tr>
+    </table>
+
+    <h3>Exclusive or Shared? The shared signal</h3>
+    <p>
+        On a BusRd, every cache that holds the line answers "I have it". (In hardware this is typically a
+        single wire that any cache can pull.) If nobody answers, the requester takes the line as Exclusive;
+        otherwise as Shared.
+    </p>
+
+    <h3>Who supplies the data?</h3>
+    <p>
+        If a cache holds the line in Modified, memory is stale, so that cache must supply the data, and memory
+        takes a copy at the same time. Otherwise the data may come from memory or from another cache; the
+        simulator lets a cache supply it when it can, because that is faster. Every bus event in the log says where
+        the data came from.
+    </p>
+
+    <h2>The transition tables</h2>
+    <TransitionTables />
+
+    <ScenarioDemo Id="write-invalidates">
+        This is the same scenario as in chapter 1. Look at it with the tables at hand: the write hits a
+        <StateBadge State="MesiState.Shared" /> line (BusUpgr, row S of the first table), and the read misses on an
+        <StateBadge State="MesiState.Invalid" /> line while the other cache holds it
+        <StateBadge State="MesiState.Modified" /> (row M, column BusRd of the second).
+    </ScenarioDemo>
+
+    <ChapterNav Slug="transitions" />
+</div>

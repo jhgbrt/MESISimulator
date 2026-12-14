@@ -1,0 +1,88 @@
+<figure>
+    <svg class="diagram" viewBox="0 0 780 440" role="img" aria-labelledby="mesi-diagram-title">
+        <title id="mesi-diagram-title">MESI state diagram: processor-driven and bus-driven transitions</title>
+        <defs>
+            <marker id="arrow-cpu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)" />
+            </marker>
+            <marker id="arrow-bus" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--muted)" />
+            </marker>
+        </defs>
+
+        @foreach (var edge in Edges)
+        {
+            <path class="edge @(edge.Bus ? "bus" : "cpu")" d="@Path(edge)" marker-end="url(#arrow-@(edge.Bus ? "bus" : "cpu"))" />
+            @Text(edge.Bus ? "label bus" : "label", edge.LabelX, edge.LabelY, edge.Label, edge.Anchor)
+        }
+
+        @foreach (var (state, (x, y)) in Nodes)
+        {
+            <g class="node">
+                <circle cx="@F(x)" cy="@F(y)" r="@F(Radius)" fill="var(--state-@state.Letter())" />
+                @Text("", x, y + 8, state.Letter().ToString(), "middle")
+                @Text("caption", x, y + (y < 200 ? -Radius - 10 : Radius + 20), state.ToString(), "middle")
+            </g>
+        }
+    </svg>
+    <figcaption class="legend">
+        <span><span class="swatch"></span>this CPU reads or writes (and what it puts on the bus)</span>
+        <span><span class="swatch bus"></span>another CPU's request, seen on the bus</span>
+    </figcaption>
+    <p class="small muted" style="text-align:center">Not drawn: hits that keep their state (a read in M, E or S; a write in M), and bus requests a line in I ignores.</p>
+</figure>
+
+@code {
+    private const double Radius = 34;
+
+    private static readonly Dictionary<MesiState, (double X, double Y)> Nodes = new()
+    {
+        [MesiState.Modified] = (200, 95),
+        [MesiState.Exclusive] = (580, 95),
+        [MesiState.Shared] = (580, 345),
+        [MesiState.Invalid] = (200, 345),
+    };
+
+    private sealed record Edge(MesiState From, MesiState To, string Label, bool Bus, double Bend, double LabelX, double LabelY, string Anchor = "middle");
+
+    private static readonly Edge[] Edges =
+    [
+        new(MesiState.Invalid, MesiState.Modified, "PrWr / BusRdX", false, 55, 238, 224, "start"),
+        new(MesiState.Modified, MesiState.Invalid, "BusRdX / flush", true, 55, 162, 224, "end"),
+        new(MesiState.Exclusive, MesiState.Modified, "PrWr (silent)", false, 30, 390, 66),
+        new(MesiState.Invalid, MesiState.Shared, "PrRd, shared / BusRd", false, -30, 390, 316),
+        new(MesiState.Shared, MesiState.Invalid, "BusRdX or BusUpgr", true, -30, 390, 400),
+        new(MesiState.Exclusive, MesiState.Shared, "BusRd", true, -25, 618, 224, "start"),
+        new(MesiState.Invalid, MesiState.Exclusive, "PrRd, not shared / BusRd", false, 30, 314, 276),
+        new(MesiState.Exclusive, MesiState.Invalid, "BusRdX", true, 30, 466, 168),
+        new(MesiState.Shared, MesiState.Modified, "PrWr / BusUpgr", false, 30, 466, 276),
+        new(MesiState.Modified, MesiState.Shared, "BusRd / flush", true, 30, 314, 168),
+    ];
+
+    /// <summary>A quadratic curve between two state circles, bent sideways by <c>Bend</c>, ending on the circles' rims.</summary>
+    private static string Path(Edge e)
+    {
+        var (x1, y1) = Nodes[e.From];
+        var (x2, y2) = Nodes[e.To];
+        var (dx, dy) = (x2 - x1, y2 - y1);
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        var (nx, ny) = (-dy / length, dx / length);
+        var (cx, cy) = ((x1 + x2) / 2 + nx * e.Bend, (y1 + y2) / 2 + ny * e.Bend);
+        var (sx, sy) = OnRim(x1, y1, cx, cy);
+        var (ex, ey) = OnRim(x2, y2, cx, cy);
+        return $"M {F(sx)} {F(sy)} Q {F(cx)} {F(cy)} {F(ex)} {F(ey)}";
+    }
+
+    private static (double X, double Y) OnRim(double x, double y, double towardX, double towardY)
+    {
+        var (dx, dy) = (towardX - x, towardY - y);
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        var gap = Radius + 3;
+        return (x + dx / length * gap, y + dy / length * gap);
+    }
+
+    private static MarkupString Text(string cssClass, double x, double y, string content, string anchor) =>
+        new($"<text class=\"{cssClass}\" x=\"{F(x)}\" y=\"{F(y)}\" text-anchor=\"{anchor}\">{System.Net.WebUtility.HtmlEncode(content)}</text>");
+
+    private static string F(double value) => value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}

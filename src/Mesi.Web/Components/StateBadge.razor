@@ -1,0 +1,7 @@
+<span class="state state-@State.Letter() @(Stale ? "stale" : "")" title="@(Stale ? "Shared, but an invalidation is queued (stale)" : State.ToString())">@State.Letter()</span>
+
+@code {
+    [Parameter, EditorRequired] public MesiState State { get; set; }
+
+    [Parameter] public bool Stale { get; set; }
+}

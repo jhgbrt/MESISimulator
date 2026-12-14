@@ -1,0 +1,39 @@
+@if (_session is null)
+{
+    <div class="error-box">Unknown scenario '@Id'.</div>
+}
+else
+{
+    <section class="sim" aria-label="@_session.Scenario.Title">
+        <div class="sim-header">
+            <h3>▶ @_session.Scenario.Title</h3>
+            <p>@_session.Scenario.Summary</p>
+            @if (ChildContent is not null)
+            {
+                <div class="small">@ChildContent</div>
+            }
+        </div>
+        <SimulatorView Session="_session" Compact="true" ShowActorButtons="ShowActorButtons" />
+        <div class="small muted" style="margin-top:0.5rem">
+            <a href="simulator?scenario=@Id">Open in the full simulator</a> to edit the programs or change the options.
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    [Parameter] public bool ShowActorButtons { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private ScenarioSession? _session;
+    private string? _loadedId;
+
+    protected override void OnParametersSet()
+    {
+        if (_loadedId == Id) return;
+        _loadedId = Id;
+        _session = Catalog.Find(Id) is { } scenario ? new ScenarioSession(scenario) : null;
+    }
+}

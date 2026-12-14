@@ -1,0 +1,43 @@
+@page "/learn/costs"
+
+<div class="prose">
+    <ChapterHeader Slug="costs" />
+
+    <p class="lead">Coherence is correct, but it is not free. Two effects matter in practice: write-backs on eviction, and lines that bounce between cores.</p>
+
+    <h2>Eviction</h2>
+    <p>
+        A cache has room for a limited number of lines. In the simulator's direct-mapped cache, every address maps to
+        exactly one slot, so two lines that map to the same slot cannot both stay. When a new line needs a slot, the old
+        one leaves:
+    </p>
+    <ul>
+        <li>a <StateBadge State="MesiState.Modified" /> line holds the only up-to-date copy, so it is written back to memory first (a <b>Flush</b>);</li>
+        <li>an <StateBadge State="MesiState.Exclusive" /> or <StateBadge State="MesiState.Shared" /> line is clean and is simply dropped.</li>
+    </ul>
+
+    <ScenarioDemo Id="eviction" />
+
+    <h2>False sharing</h2>
+    <p>
+        Coherence works on whole lines, not on single variables. If two cores write two <em>different</em> variables that
+        happen to sit in the same line, every write must take the line away from the other core, exactly as if they
+        were writing the same variable. This is called <em>false sharing</em>.
+    </p>
+
+    <ScenarioDemo Id="false-sharing">
+        Run to the end and count the bus transactions: each increment costs one or two, plus a memory write-back when
+        the Modified line changes hands.
+    </ScenarioDemo>
+
+    <ScenarioDemo Id="separate-lines">
+        With the counters in separate lines, each CPU fetches its line once.
+    </ScenarioDemo>
+
+    <p>
+        The fix in real code is to keep data written by different threads in different cache lines, for example by
+        padding per-thread counters to the line size (64 bytes on most current processors).
+    </p>
+
+    <ChapterNav Slug="costs" />
+</div>

@@ -1,0 +1,254 @@
+@{
+    var sim = Session.Simulator;
+    var steps = GroupSteps();
+    var latest = steps.Count > 0 ? steps[^1] : null;
+    var changed = latest?.Events.OfType<LineStateChanged>().Select(e => (e.Cpu, e.Line)).ToHashSet() ?? [];
+    var activeCpu = latest?.Actor?.Cpu;
+    var runnable = Session.RunnableActors;
+    var scripted = Session.ScriptedNext;
+}
+
+<div class="toolbar">
+    <button class="btn" @onclick="Reset" title="Start over">⏮ Reset</button>
+    <button class="btn" @onclick="Back" disabled="@(!Session.CanStepBack)" title="Undo the last step">◀ Back</button>
+    <button class="btn primary" @onclick="Step" disabled="@(!Session.CanStep)" title="Run one step">Step ▶</button>
+    <button class="btn" @onclick="RunToEnd" disabled="@(!Session.CanStep)" title="Run until everything has finished">Run to end ⏭</button>
+    <span class="status">
+        @if (Session.Error is not null)
+        {
+            <text>Stopped by an error</text>
+        }
+        else if (Session.IsFinished)
+        {
+            <text>Finished after @steps.Count step@(steps.Count == 1 ? "" : "s")</text>
+        }
+        else
+        {
+            <text>Step @steps.Count · next: @(scripted is { } s ? Display.Describe(s, Session) + " (scripted)" : "scheduler's choice")</text>
+        }
+    </span>
+</div>
+
+@if (runnable.Count > 1 || (runnable.Count == 1 && ShowActorButtons))
+{
+    <div class="actors">
+        <span class="label">Choose who goes next:</span>
+        @foreach (var actor in runnable)
+        {
+            <button class="btn small @(actor == scripted ? "scripted" : "")" @onclick="() => StepActor(actor)">@Display.Describe(actor, Session)</button>
+        }
+    </div>
+}
+
+@if (Session.Error is { } error)
+{
+    <div class="error-box">@error @(Session.CanStepBack ? " Use Back to undo the last step." : "")</div>
+}
+
+<div class="sim-grid">
+    @foreach (var p in sim.Processors)
+    {
+        var execution = Session.Executions.Count > p.Id ? Session.Executions[p.Id] : null;
+        <div class="cpu @(activeCpu == p.Id ? "active" : "")">
+            <h4>CPU @p.Id <span class="tag">@CpuTag(p, execution)</span></h4>
+
+            @if (execution is not null)
+            {
+                var current = execution.Next?.SourceLine;
+                <div class="listing @(execution.IsHalted ? "halted" : "")">
+                    @{ var lineNumber = 0; }
+                    @foreach (var source in execution.Program.SourceLines)
+                    {
+                        lineNumber++;
+                        var comment = source.IndexOf(';');
+                        <div class="@(lineNumber == current ? "current" : "")">@(comment < 0 ? source : source[..comment])<span class="comment">@(comment < 0 ? "" : source[comment..])</span></div>
+                    }
+                </div>
+            }
+
+            <div class="section-label">Registers</div>
+            <div class="regs">
+                @foreach (var r in Enum.GetValues<Register>())
+                {
+                    <span>@r.ToString().ToLowerInvariant() = @p.GetRegisterValue(r)</span>
+                }
+            </div>
+
+            @if (p.StoreBufferMode != StoreBufferMode.None)
+            {
+                <div class="section-label">Store buffer (@p.StoreBufferMode.ToString().ToLowerInvariant())</div>
+                @if (p.StoreBuffer.Count == 0)
+                {
+                    <ul class="queue empty"><li>empty</li></ul>
+                }
+                else
+                {
+                    <ol class="queue">
+                        @foreach (var entry in p.StoreBuffer)
+                        {
+                            <li>@Display.Address(Session.Scenario, entry.Address) ← @(entry.Data.Length == 4 ? BitConverter.ToInt32(entry.Data).ToString() : "0x" + Convert.ToHexString(entry.Data))</li>
+                        }
+                    </ol>
+                }
+            }
+
+            @if (p.Cache.UsesInvalidateQueue)
+            {
+                <div class="section-label">Invalidate queue</div>
+                @if (p.Cache.InvalidateQueue.Count == 0)
+                {
+                    <ul class="queue empty"><li>empty</li></ul>
+                }
+                else
+                {
+                    <ol class="queue">
+                        @foreach (var line in p.Cache.InvalidateQueue)
+                        {
+                            <li>invalidate @Display.Line(Session.Scenario, sim.Geometry, line)</li>
+                        }
+                    </ol>
+                }
+            }
+
+            <div class="section-label">Cache (@sim.Geometry.NumberOfLines lines × @sim.Geometry.LineSize bytes)</div>
+            @{
+                var valid = p.Cache.Lines.Select((l, i) => (Line: l, Slot: i)).Where(x => x.Line.State != MesiState.Invalid).ToList();
+            }
+            @if (valid.Count == 0)
+            {
+                <div class="muted small">all lines Invalid</div>
+            }
+            else
+            {
+                <table class="lines">
+                    <tr><th>slot</th><th>line</th><th>state</th><th>data (32-bit words)</th></tr>
+                    @foreach (var (line, slot) in valid)
+                    {
+                        <tr class="@(changed.Contains((p.Id, line.Tag)) ? "changed" : "")">
+                            <td>@slot</td>
+                            <td>@Display.Line(Session.Scenario, sim.Geometry, line.Tag)</td>
+                            <td><StateBadge State="line.State" Stale="p.Cache.HasPendingInvalidation(line.Tag)" /></td>
+                            <td>@Display.Words(line.Contents)</td>
+                        </tr>
+                    }
+                </table>
+            }
+        </div>
+    }
+</div>
+
+@if (Session.Scenario.Symbols.Count > 0)
+{
+    <div class="memory">
+        <table class="data">
+            <tr>
+                <th>name</th><th>address</th><th>in memory</th>
+                @foreach (var p in sim.Processors)
+                {
+                    <th class="center">cache @p.Id</th>
+                }
+            </tr>
+            @foreach (var (name, address) in Session.Scenario.Symbols.OrderBy(s => s.Value))
+            {
+                var line = sim.Geometry.Align(address);
+                <tr>
+                    <td><code>@name</code></td>
+                    <td class="mono">@(new MemoryAddress(address))</td>
+                    <td class="mono">@((ulong)address + 4 <= (ulong)sim.Memory.Size ? sim.Memory.PeekInt32(address).ToString() : "outside memory")</td>
+                    @foreach (var p in sim.Processors)
+                    {
+                        <td class="center"><StateBadge State="p.Cache.StateOf(line)" Stale="p.Cache.HasPendingInvalidation(line)" /></td>
+                    }
+                </tr>
+            }
+        </table>
+    </div>
+}
+
+@if (Session.Scenario.Expectations.Count > 0)
+{
+    <div class="section-label">What should happen</div>
+    <ul class="expectations">
+        @if (Session.IsFinished)
+        {
+            @foreach (var result in Session.CheckExpectations())
+            {
+                <li class="@(result.Passed ? "pass" : "fail")">@result.Expectation.Description @(result.Passed ? "" : $"(actual: {result.Actual})")</li>
+            }
+        }
+        else
+        {
+            @foreach (var expectation in Session.Scenario.Expectations)
+            {
+                <li class="pending">@expectation.Description</li>
+            }
+        }
+    </ul>
+}
+
+<div class="section-label">Event log (newest first)</div>
+<div class="log" style="@(Compact ? "max-height: 14rem" : "")">
+    @if (steps.Count == 0)
+    {
+        <div class="empty">Nothing has happened yet. Press Step.</div>
+    }
+    @for (var i = steps.Count - 1; i >= 0; i--)
+    {
+        var step = steps[i];
+        <div class="step @(i == steps.Count - 1 ? "latest" : "")">
+            <div class="step-title">@step.Title</div>
+            @foreach (var e in step.Events)
+            {
+                <TraceLine Event="e" Session="Session" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ScenarioSession Session { get; set; } = null!;
+
+    [Parameter] public bool Compact { get; set; }
+
+    /// <summary>Show the actor buttons even when only one actor can run (useful when buffers are involved).</summary>
+    [Parameter] public bool ShowActorButtons { get; set; }
+
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private sealed record StepGroup(string Title, Actor? Actor, List<TraceEvent> Events);
+
+    private List<StepGroup> GroupSteps()
+    {
+        var groups = new List<StepGroup>();
+        foreach (var e in Session.MainTrace)
+        {
+            if (e is StepStarted s)
+                groups.Add(new StepGroup($"Step {groups.Count + 1} · {Describe(s.Actor)}", s.Actor, []));
+            else if (groups.Count > 0)
+                groups[^1].Events.Add(e);
+        }
+        return groups;
+    }
+
+    private static string Describe(Actor actor) => actor.Kind switch
+    {
+        ActorKind.Program => $"CPU {actor.Cpu} runs its next instruction",
+        ActorKind.DrainStoreBuffer => $"CPU {actor.Cpu}'s store buffer drains one entry",
+        _ => $"cache {actor.Cpu} applies one queued invalidation",
+    };
+
+    private static string CpuTag(Processor p, MESI_Simulator.Programs.ProgramExecution? execution) =>
+        execution is null ? "idle" : execution.IsHalted ? "finished" : "running";
+
+    private Task Changed() => OnChanged.InvokeAsync();
+
+    private Task Step() { Session.Step(); return Changed(); }
+
+    private Task StepActor(Actor actor) { Session.Step(actor); return Changed(); }
+
+    private Task Back() { Session.StepBack(); return Changed(); }
+
+    private Task Reset() { Session.Reset(); return Changed(); }
+
+    private Task RunToEnd() { Session.RunToEnd(); return Changed(); }
+}

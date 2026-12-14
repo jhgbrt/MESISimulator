@@ -1,0 +1,64 @@
+name: Build, test and publish to GitHub Pages
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Test
+        run: dotnet test MESISimulator.slnx --configuration Release
+
+      - name: Check the tutorial scenarios
+        run: dotnet run --project src/Mesi.Console --configuration Release
+
+      - name: Publish the site
+        run: dotnet publish src/Mesi.Web --configuration Release --output publish
+
+      - name: Prepare for GitHub Pages
+        run: |
+          site=publish/wwwroot
+          # The site is served from https://<owner>.github.io/<repository>/
+          sed -i 's#<base href="/" />#<base href="/${{ github.event.repository.name }}/" />#' "$site/index.html"
+          grep -q '<base href="/${{ github.event.repository.name }}/" />' "$site/index.html"
+          # Deep links: GitHub Pages serves 404.html for unknown paths; Blazor then routes them.
+          cp "$site/index.html" "$site/404.html"
+          # Let files and folders that start with an underscore (_framework) through.
+          touch "$site/.nojekyll"
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: publish/wwwroot
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
