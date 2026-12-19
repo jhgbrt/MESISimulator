@@ -2,12 +2,14 @@
 
 <div class="shell">
     <header class="topbar">
-        <a class="brand" href="">
-            <span class="brand-mark" aria-hidden="true">
-                <span class="state state-M">M</span><span class="state state-E">E</span><span class="state state-S">S</span><span class="state state-I">I</span>
-            </span>
-            <span>MESI, step by step</span>
-        </a>
+        <div class="brand-group">
+            <a class="brand" href="https://jhgbrt.github.io/" aria-label="jhgbrt: all projects">
+                <svg class="mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#5b3fd9"/><path d="M8 22 15 11 24 20" stroke="#fff" stroke-width="2.5" fill="none"/><circle cx="8" cy="22" r="3.5" fill="#fff"/><circle cx="15" cy="11" r="3.5" fill="#fff"/><circle cx="24" cy="20" r="3.5" fill="#fff"/></svg>
+                <span>jhgbrt</span>
+            </a>
+            <span class="brand-sep" aria-hidden="true">/</span>
+            <a class="project" href="">MESI, step by step</a>
+        </div>
         <nav class="topnav" aria-label="Main">
             <NavLink href="learn/coherence" Match="NavLinkMatch.Prefix">Learn</NavLink>
             <NavLink href="simulator">Simulator</NavLink>
@@ -42,6 +44,18 @@
                     </div>
                 </ErrorContent>
             </ErrorBoundary>
+
+            <footer class="site-footer">
+                <a class="home" href="https://jhgbrt.github.io/">jhgbrt</a>
+                <nav aria-label="Other projects">
+                    <a href="https://jhgbrt.github.io/graph/">graph</a>
+                    <a href="https://jhgbrt.github.io/netcsv/">netcsv</a>
+                    <a href="https://jhgbrt.github.io/yadal/">yadal</a>
+                    <a href="https://jhgbrt.github.io/diff-match-patch/">diff-match-patch</a>
+                    <a href="https://jhgbrt.github.io/netpdf/">netpdf</a>
+                </nav>
+                <a href="https://github.com/jhgbrt/MESISimulator">Source on GitHub</a>
+            </footer>
         </main>
     </div>
 </div>
